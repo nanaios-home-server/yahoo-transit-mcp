@@ -10,6 +10,8 @@
 
 ![Claude Codeでの利用イメージ](docs/images/demo-claude.svg)
 
+> **このフォークについて**：上流の stdio 版に Streamable HTTP の待ち受け（`--http`）と Docker / Cloudflare Tunnel 構成を足し、自宅サーバーでリモートMCPとして動かしています。手順は [docs/remote.md](docs/remote.md) を参照してください。
+
 ## できること
 
 | ツール | 説明 |

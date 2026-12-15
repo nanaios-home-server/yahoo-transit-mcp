@@ -1,0 +1,61 @@
+# yahoo-transit-mcp behind Cloudflare Tunnel + Cloudflare Access.
+#
+# - yahoo-transit-mcp listens only on 127.0.0.1:8770. cloudflared shares its
+#   network namespace, so it is the only thing that can reach the server.
+#   No port is published on the host.
+# - Authentication happens in front: Cloudflare Access (Managed OAuth) issues
+#   tokens, and cloudflared refuses any request without a valid Access JWT
+#   (originRequest.access.required in the tunnel's remote config).
+# - The server itself has no credentials: it only reads public pages of
+#   transit.yahoo.co.jp (rate limited in src/fetch.ts).
+name: yahoo-transit-mcp
+
+services:
+  yahoo-transit-mcp:
+    container_name: yahoo-transit-mcp
+    build: .
+    image: yahoo-transit-mcp:local
+    environment:
+      MCP_HTTP_ADDR: 127.0.0.1:8770
+      MCP_ALLOWED_HOSTS: ${MCP_PUBLIC_HOST:?set MCP_PUBLIC_HOST in .env}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  cloudflared:
+    container_name: yahoo-transit-mcp-cloudflared
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    # Share yahoo-transit-mcp's network namespace so 127.0.0.1:8770 is reachable.
+    network_mode: service:yahoo-transit-mcp
+    depends_on:
+      yahoo-transit-mcp:
+        condition: service_healthy
+        # Recreate cloudflared when yahoo-transit-mcp is recreated, or it would
+        # be left in a dead network namespace.
+        restart: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
