@@ -20,3 +20,17 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t yahoo-transit-mcp:ci .
+      - name: Smoke test the HTTP transport (no outbound requests)
+        run: |
+          docker run -d --name ytm --network host -e MCP_HTTP_ADDR=127.0.0.1:8770 yahoo-transit-mcp:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8770/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8770/mcp \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q search_route
+          docker rm -f ytm
